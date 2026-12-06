@@ -794,7 +794,15 @@ function toast(msg, isErr) {
 }
 
 async function doRefresh(manual = true) {
-  if (state.syncing) return;
+  if (state.syncing) {
+    if (!manual) return;
+    // 手动刷新时先等后台同步结束，避免按钮被吞（最多等 10 秒）
+    const t0 = Date.now();
+    while (state.syncing && Date.now() - t0 < 10000) {
+      await new Promise(r => setTimeout(r, 150));
+    }
+    if (state.syncing) { toast('正在同步中，请稍后再试', true); return; }
+  }
   state.syncing = true;
   const btn = $('#refresh');
   if (manual) btn.classList.add('loading');
