@@ -396,7 +396,7 @@ Object.values(SNAP.rankings).forEach(bk => Object.values(bk).forEach(rows =>
   })));
 
 /* GitHub raw 数据源（可选，仅存本机浏览器） */
-const DEFAULT_GH_RAW = 'https://raw.githubusercontent.com/DRa6a/DRa6a.github.io/main/biliboard/biliboard-extra.json';
+const DEFAULT_GH_RAW = './biliboard-extra.json';
 let GH_RAW = DEFAULT_GH_RAW;
 try {
   const saved = localStorage.getItem('bb_extra_raw');
