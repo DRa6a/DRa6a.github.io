@@ -209,6 +209,8 @@ select option{background:#111a23;color:#e9f0f7}
   cursor:pointer;transition:.18s;border:1px solid transparent;
 }
 .nc:hover{color:#fff;background:#C20C0C;border-color:#e33;box-shadow:0 0 14px -3px rgba(220,20,20,.95)}
+.nc.hit{color:#ff6b6b;background:rgba(194,12,12,.16);border-color:rgba(220,20,20,.35)}
+.nc.hit:hover{background:#C20C0C;color:#fff}
 .nc svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pf-right{display:flex;align-items:center;gap:6px}
 .empty{text-align:center;padding:70px 20px;color:var(--dim2);font-size:14px;line-height:2}
@@ -427,16 +429,35 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '
 const biliUrl = b => b ? `https://www.bilibili.com/video/${b}` : null;
 // 有 wiki 直链就用直链，否则回落到 biliboard 的 302 图片接口
 const coverUrl = r => r[R.img] || (r[R.bvid] ? `https://biliboard.uk/api/provider/biliimg/bvid/${r[R.bvid]}` : null);
-/* 网易云：API 无 CORS 不能直连，走搜索页；「日文原名 + P主」命中率最高 */
+/* 网易云：优先用离线映射直达歌曲，未命中才回退搜索页 */
+let NCMAP = {};
+const ncHit = r => NCMAP[r[R.bvid]] || null;
 const ncName = r => (ORIG[r[R.bvid]] || r[R.title] || '').trim();
 const ncUrl = r => {
+  const hit = ncHit(r);
+  if (hit && hit.id) return 'https://music.163.com/#/song?id=' + hit.id;
   const who = (r[R.prod] && r[R.prod][0]) || (r[R.voc] && r[R.voc][0]) || '';
   const q = [ncName(r), who.trim()].filter(Boolean).join(' ');
   return 'https://music.163.com/#/search/m/?s=' + encodeURIComponent(q) + '&type=1';
 };
-const ncBtn = r =>
-  `<span class="nc" title="在网易云音乐搜索「${esc(ncName(r))}」" data-u="${esc(ncUrl(r))}">` +
-  `<svg class="ic"><use href="#i-nc"/></svg></span>`;
+const ncBtn = r => {
+  const hit = ncHit(r), exact = !!(hit && hit.id);
+  const label = exact
+    ? '在网易云打开「' + (hit.name || ncName(r)) + '」'
+    : '在网易云音乐搜索「' + ncName(r) + '」';
+  return `<span class="nc${exact ? ' hit' : ''}" title="${esc(label)}" data-u="${esc(ncUrl(r))}">` +
+    `<svg class="ic"><use href="#i-nc"/></svg></span>`;
+};
+
+/* 加载 BV → 网易云 ID 映射（同源静态文件；本地 file:// 下失败则用搜索页兜底） */
+async function loadNcMap() {
+  try {
+    const res = await fetch('./netease-map.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    NCMAP = await res.json() || {};
+    renderStage();
+  } catch (e) { /* 保留搜索页模式 */ }
+}
 
 /* ---------- 状态 ---------- */
 const state = { board: null, issues: [], idx: 0, rows: [], query: '', syncing: false };
@@ -939,6 +960,7 @@ async function doRefresh(manual = true) {
   });
 
   selectBoard(SNAP.boards[0][0]);
+  loadNcMap();
 
   // 首屏用内置快照秒开，随后后台静默向 voca.wiki 对齐最新一期
   setTimeout(() => doRefresh(false), 500);
